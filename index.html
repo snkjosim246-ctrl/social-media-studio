@@ -268,7 +268,7 @@ const COLOR_WORDS = {
   mint:"#7fd6a4", teal:"#12a5a5", turquoise:"#2bb3a3", cyan:"#22b8cf", sky:"#6db3e8", blue:"#2f6fd0",
   navy:"#1f3a6e", royal:"#2b4acb", purple:"#7b2d8b", violet:"#7048c9", lavender:"#b49ae0", plum:"#8e4585",
   pink:"#ef7fb0", magenta:"#d6336c", rose:"#e56b8c", coral:"#ff7f5c", peach:"#ffb38a", salmon:"#fa8072",
-  brown:"#8a5a2b", tan:"#d2b48c", beige:"#e8dcc3", cream:"#f6e8c8", ivory:"#fffff0", maroon:"#7a2230",
+  brown:"#8a5a2b", terracotta:"#c96f4a", tan:"#d2b48c", beige:"#e8dcc3", cream:"#f6e8c8", ivory:"#fffff0", maroon:"#7a2230",
   black:"#22252b", charcoal:"#343a40", white:"#ffffff", silver:"#c0c6cf", grey:"#8a929e", gray:"#8a929e",
   "dark green":"#17301f", "dark blue":"#16283f", "dark red":"#5c1a1a", "dark purple":"#2c1650",
   "light blue":"#a8cdf0", "light green":"#bfe3c8", "light pink":"#f8c8dc", "hot pink":"#ef4f9a",
@@ -476,9 +476,9 @@ function wrapText(font, text, size, spacing, maxW, maxLines){
   for(const w of words){
     const trial = cur ? cur + " " + w : w;
     if(measureLine(font, trial, size, spacing) <= maxW || !cur) cur = trial;
-    else { lines.push(cur); cur = w; if(lines.length >= (maxLines || 99)) break; }
+    else { lines.push(cur); cur = w; }
   }
-  if(cur && lines.length < (maxLines || 99)) lines.push(cur);
+  if(cur) lines.push(cur);   /* NEVER drop words: callers that cap lines shrink the font until every word fits (fitText) */
   return lines;
 }
 
@@ -489,7 +489,9 @@ const PLATFORMS = {
   story:  { label:"Story 9:16",          w:1080, h:1920, kw:["instagram story","story template","vertical story"] },
   fb:     { label:"Facebook Post",       w:1200, h:630,  kw:["facebook post","facebook banner","social banner"] },
   yt:     { label:"YouTube Thumbnail",   w:1280, h:720,  kw:["youtube thumbnail","video thumbnail","youtube cover"] },
-  pin:    { label:"Pinterest Pin",       w:1000, h:1500, kw:["pinterest pin","pin template","pinterest graphic"] }
+  pin:    { label:"Pinterest Pin",       w:1000, h:1500, kw:["pinterest pin","pin template","pinterest graphic"] },
+  linkedin:{ label:"LinkedIn Post",      w:1200, h:627,  kw:["linkedin post","linkedin banner","professional post"] },
+  fbcover:{ label:"Facebook Cover",      w:1640, h:924,  kw:["facebook cover","cover photo","page cover"] }
 };
 const PLATFORM_ORDER = Object.keys(PLATFORMS);
 
@@ -502,6 +504,7 @@ const STYLES = {
   elegant:  { label:"Elegant",   head:{fam:"playfair",weight:700},   kick:{fam:"montserrat",weight:600}, body:{fam:"lora",weight:400},       pattern:"rings", headScale:1.0,  spacing:0.3,  upper:false },
   playful:  { label:"Playful",   head:{fam:"poppins",weight:800},    kick:{fam:"poppins",weight:600},    body:{fam:"poppins",weight:400},    pattern:"confetti", headScale:1.02, spacing:0.04, upper:false },
   corporate:{ label:"Corporate", head:{fam:"montserrat",weight:900}, kick:{fam:"montserrat",weight:600}, body:{fam:"montserrat",weight:400}, pattern:"grid",  headScale:0.98, spacing:0.14, upper:true },
+  rustic:   { label:"Rustic",    head:{fam:"lora",weight:700},       kick:{fam:"montserrat",weight:600}, body:{fam:"lora",weight:400},       pattern:"dots",  headScale:1.0,  spacing:0.2,  upper:false },
   neon:     { label:"Neon",      head:{fam:"montserrat",weight:900}, kick:{fam:"montserrat",weight:700}, body:{fam:"montserrat",weight:400}, pattern:"grid",  headScale:1.05, spacing:0.1,  upper:true }
 };
 const STYLE_ORDER = Object.keys(STYLES);
@@ -540,7 +543,7 @@ const LAYOUT_LABEL = { center:"Centred stack", top:"Top anchored", bottom:"Botto
 /* ================= Prompt parser =================
    Deterministic and local. Recognised instructions become chips;
    anything left over is reported honestly as "Not understood". */
-const STOPWORDS = new Set(("a an the and or of for with on in at to from by please make made create creating design designed post posts social media instagram facebook youtube pinterest pin pins template templates pack variant variants version versions postcard graphic graphics size sized style styled layout colour color colors colours background accent text font fonts headline sub cta badge kicker handle brand it its this that new using use used get give me my our your their one two three four five six seven eight nine ten business shop store online local daily weekly special best top pro premium official page event events sale sales quote quotes promo promotion promotions tips tip greeting greetings announcement announcements giveaway contest webinar workshop conference seminar meetup launch discount clearance offer offers motivational inspirational birthday anniversary christmas hiring win winner winners free live like follow share save join now today only just all more most very can will you are was were has have had who what when where which while about into over under again once here there them then than build self contained self-contained single file html web app application website tool generator studio include includes ensure reliable turns into complete provides provide features feature functionality preview instant export png download ready canvas presets preset cover banner editable headlines subheadings buttons shape accents alignment guides palettes click story stories too").split(" "));
+const STOPWORDS = new Set(("yoga bakery gym fitness studio coffee calm a an the and or of for with on in at to from by please make made create creating design designed post posts social media instagram facebook youtube pinterest pin pins template templates pack variant variants version versions postcard graphic graphics size sized style styled layout colour color colors colours background accent text font fonts headline sub cta badge kicker handle brand it its this that new using use used get give me my our your their one two three four five six seven eight nine ten business shop store online local daily weekly special best top pro premium official page event events sale sales quote quotes promo promotion promotions tips tip greeting greetings announcement announcements giveaway contest webinar workshop conference seminar meetup launch discount clearance offer offers motivational inspirational birthday anniversary christmas hiring win winner winners free live like follow share save join now today only just all more most very can will you are was were has have had who what when where which while about into over under again once here there them then than build self contained self-contained single file html web app application website tool generator studio include includes ensure reliable turns into complete provides provide features feature functionality preview instant export png download ready canvas presets preset cover banner editable headlines subheadings buttons shape accents alignment guides palettes click story stories too").split(" "));
 const MONTHS = { january:1, february:2, march:3, april:4, may:5, june:6, july:7, august:8, september:9, october:10, november:11, december:12, jan:1, feb:2, mar:3, apr:4, jun:6, jul:7, aug:8, sep:9, sept:9, oct:10, nov:11, dec:12 };
 
 function findColors(s){
@@ -585,7 +588,10 @@ function parsePrompt(raw){
   const quotes = [];
   s = s.replace(/"([^"]{2,})"/g, (m, q, off) => { quotes.push(q.trim()); consume(off, off + m.length); return " ".repeat(m.length); });
   if(quotes.length){
-    if(!out.content.headline){ out.content.headline = quotes.shift(); out.chips.push("headline \u201C" + out.content.headline + "\u201D"); }
+    for(let qi = quotes.length - 1; qi >= 0; qi--){
+      if(/^@/.test(quotes[qi]) && !out.content.handle){ out.content.handle = quotes.splice(qi, 1)[0]; out.chips.push("handle " + out.content.handle); }
+    }
+    if(!out.content.headline && quotes.length){ out.content.headline = quotes.shift(); out.chips.push("headline \u201C" + out.content.headline + "\u201D"); }
     if(quotes.length && !out.content.sub){ out.content.sub = quotes.shift(); out.chips.push("sub \u201C" + out.content.sub + "\u201D"); }
     if(quotes.length && !out.content.cta){ out.content.cta = quotes.shift(); }
   }
@@ -605,6 +611,7 @@ function parsePrompt(raw){
   if(dm){ out.date = (dm[1].toUpperCase() + " " + dm[2]); consume(dm.index, dm.index + dm[0].length); blank(dm.index, dm.index + dm[0].length); out.chips.push("date " + out.date); }
   /* ---- platform ---- */
   const platRes = [ ["yt", /\byoutube\s+thumbnail\b|\bthumbnail\b|\byoutube\b/i], ["pin", /\bpinterest\b|\bpin\b/i],
+    ["linkedin", /\blinkedin\b/i], ["fbcover", /\bfacebook\s+cover\b|\bcover\s+photo\b/i],
     ["story", /\bstor(?:y|ies)\b/i], ["igport", /\bportrait\b/i], ["fb", /\bfacebook\b|\bfb\s+post\b/i], ["igpost", /\binstagram\b/i] ];
   for(const [key, re] of platRes){ const m = s.match(re); if(m){ out.platform = key; consume(m.index, m.index + m[0].length); blank(m.index, m.index + m[0].length); out.chips.push("platform: " + PLATFORMS[key].label); break; } }
   /* ---- variant count ---- */
@@ -676,7 +683,7 @@ function parsePrompt(raw){
       const re = new RegExp("\\b(dark|light|pale|deep|bright)\\s+" + name.replace(/ /g, "\\s+") + "\\b");
       const mm = lowP.match(re);
       if(mm){ const base = COLOR_WORDS[name];
-        shadePref[base] = mm[1] === "dark" ? hslShift(base, 0, 0, -0.16) : mm[1] === "deep" ? hslShift(base, 0, 0.05, -0.1)
+        shadePref[base] = mm[1] === "dark" ? hslShift(base, 0, 0, -0.16) : mm[1] === "deep" ? hslShift(base, 0, 0.05, -0.17)
           : mm[1] === "light" ? hslShift(base, 0, 0, 0.16) : mm[1] === "pale" ? hslShift(base, 0, -0.1, 0.22)
           : hslShift(base, 0, 0.14, 0.05);
         consume(mm.index, mm.index + mm[1].length); blank(mm.index, mm.index + mm[1].length);
@@ -722,6 +729,9 @@ function parsePrompt(raw){
   { const lowF = s.toLowerCase();
     const takeWord = (w, fn) => { const re = new RegExp("\\b" + w + "\\b"); const mm = lowF.match(re); if(mm){ if(fn) fn(); consume(mm.index, mm.index + w.length); blank(mm.index, mm.index + w.length); return true; } return false; };
     takeWord("pastel", () => { out.pastel = true; out.chips.push("pastel softening"); });
+    takeWord("warm", () => { out.warm = true; out.chips.push("warm (colours warmed)"); });
+    takeWord("calm", () => { if(!out.style){ out.style = "minimal"; out.chips.push("style: Minimal (from calm)"); } });
+    if(!out.style && /\b(premium|luxury|luxurious)\b/.test(lowF)){ out.style = "elegant"; out.chips.push("style: Elegant (from premium)"); }
     takeWord("soft", () => { out.soft = true; out.chips.push("soft (gentler colours)"); });
     takeWord("crisp", () => { out.crisp = true; out.chips.push("crisp (finer pattern scale)"); });
     const hadClean = takeWord("clean"), hadSimple = takeWord("simple");
@@ -787,7 +797,12 @@ function derivePalette(parsed){
   }
   let ink = c.ink;
   if(!ink){ ink = luminance(bg) > 0.55 ? "#1b2432" : "#ffffff"; derived.push("text colour picked for contrast on your background"); }
+  if(parsed.excludedColors && parsed.excludedColors.includes("#ffffff") && ink === "#ffffff"){
+    ink = "#dfe3e8"; derived.push("white was excluded — text uses light grey instead of pure white");
+  }
+
   const palette = { bg, accent, ink };
+  if(parsed.warm){ palette.bg = mixHex(palette.bg, "#ff8c42", 0.14); palette.accent = mixHex(palette.accent, "#ff8c42", 0.14); derived.push("colours warmed"); }
   if(parsed.pastel){ palette.bg = mixHex(palette.bg, "#ffffff", 0.35); palette.accent = mixHex(palette.accent, "#ffffff", 0.25); derived.push("pastel softening applied to background and accent"); }
   else if(parsed.soft){ palette.bg = mixHex(palette.bg, "#ffffff", 0.22); palette.accent = mixHex(palette.accent, "#ffffff", 0.15); derived.push("soft softening applied to background and accent"); }
   if(parsed.noDark && luminance(palette.bg) < 0.3){ palette.bg = mixHex(palette.bg, "#ffffff", 0.45); if(luminance(palette.bg) > 0.55) palette.ink = "#1b2432"; derived.push("background lightened — dark colours were excluded"); }
@@ -935,6 +950,16 @@ function computeFlow(v){
   const stackIds = ["badge","kicker","headline","sub","cta"].filter(id => meas[id] && !(id === "badge" && v.layout === "split"));
   let total = 0;
   stackIds.forEach((id, i) => { total += meas[id].h + (i ? (id === "headline" ? gap * 0.7 : gap) : 0); });
+  if(meas.handle){
+    /* short formats (covers, LinkedIn): shrink the stack to fit above the
+       handle line instead of letting the CTA slide under the handle */
+    const avail = (H - meas.handle.h - H * 0.045) - gap - H * 0.035;
+    if(total > avail && total > 0){
+      const f = Math.max(0.55, avail / total);
+      for(const id of stackIds){ const mm = meas[id]; mm.h *= f; if(mm.size) mm.size *= f; if(mm.lineHeight) mm.lineHeight *= f; if(mm.w) mm.w *= f; }
+      total *= f;
+    }
+  }
   let y;
   if(v.layout === "center" || v.layout === "frame" || leftish) y = (H - total) / 2;
   else if(v.layout === "top") y = H * (H > W ? 0.13 : 0.1);
