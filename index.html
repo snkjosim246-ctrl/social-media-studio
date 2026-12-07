@@ -613,6 +613,43 @@ function parsePrompt(raw){
   const wordCounts = { one:1, two:2, three:3, four:4, five:5, six:6 };
   const wm = s.match(/\b(one|two|three|four|five|six)\s+(?:variants?|versions?|designs?)\b/i);
   if(wm && !cm){ out.count = wordCounts[wm[1].toLowerCase()]; consume(wm.index, wm.index + wm[0].length); blank(wm.index, wm.index + wm[0].length); }
+  /* ---- negations FIRST among content passes: "no badge", "without any
+     badge", "no handle", "no confetti pattern", "no dark colours",
+     "no photo", "no small print" — the negated span is consumed and
+     blanked so the positive passes below can never apply it ---- */
+  out.excludedColors = [];
+  (function(){
+    const lowS = s.toLowerCase();
+    const negRe = /\b(no|without|not|never)\s+((?:[a-z]+\s+){0,2}[a-z]+)/g;
+    let m;
+    const elems = { badge:"noBadge", handle:"noHandle", cta:"noCta", button:"noCta", kicker:"noKicker", eyebrow:"noKicker" };
+    const pats = { confetti:"confetti", dots:"dots", dot:"dots", grid:"grid", rings:"rings", ring:"rings", diag:"diag", diagonal:"diag", stripes:"stripes", stripe:"stripes" };
+    while((m = negRe.exec(lowS)) !== null){
+      const tail = m[2], t0 = m.index + m[0].length - tail.length;
+      let hit = null;
+      const consider = (i, len, fn) => { if(i >= 0 && (!hit || i < hit.i)) hit = { i, len, fn }; };
+      for(const name of Object.keys(COLOR_WORDS).sort((a, b) => b.length - a.length)){
+        const i = tail.indexOf(name);
+        if(i >= 0) consider(i, name.length, () => { out.excludedColors.push(COLOR_WORDS[name]); out.chips.push("excluded colour: " + name); });
+      }
+      const dc = tail.match(/\bdark\s+(?:colours|colors)\b/);
+      if(dc) consider(dc.index, dc[0].length, () => { out.noDark = true; out.chips.push("excluded: dark colours"); });
+      let pos = 0;
+      for(const w of tail.split(" ")){
+        const i = tail.indexOf(w, pos); pos = i + w.length;
+        if(elems[w]) consider(i, w.length, () => { out[elems[w]] = true; out.chips.push("excluded: " + w); });
+        else if(pats[w]) consider(i, w.length, () => { out.noPattern = pats[w]; out.chips.push("excluded pattern: " + w); });
+        else if(w === "pattern") consider(i, w.length, () => { if(!out.noPattern) out.noPattern = "*"; out.chips.push("excluded: pattern"); });
+        else if(w === "photo" || w === "image" || w === "picture") consider(i, w.length, () => { out.noPhoto = true; out.chips.push("excluded: photo (designs are drawn — no photos are used)"); });
+        else if(w === "print") consider(i, w.length, () => { out.chips.push("excluded: small print (none is ever added)"); });
+      }
+      if(hit){
+        if(tail.slice(hit.i + hit.len).startsWith(" pattern")) hit.len += 8;
+        if(tail.slice(0, hit.i).endsWith("small ")) { hit.i -= 6; hit.len += 6; }
+        hit.fn(); consume(m.index, t0 + hit.i + hit.len); blank(m.index, t0 + hit.i + hit.len);
+      }
+    }
+  })();
   /* ---- type ---- */
   const typeRes = [ ["giveaway", /\bgiveaway\b|\bcontest\b|\bwin\b|\bcompetition\b/i],
     ["sale", /\bsale\b|\bdiscount\b|\bclearance\b|\b%\s*off\b|\boffers?\b/i],
@@ -631,8 +668,23 @@ function parsePrompt(raw){
   for(const [key, re] of layRes){ const m = s.match(re); if(m){ out.layout = key; consume(m.index, m.index + m[0].length); blank(m.index, m.index + m[0].length); break; } }
   /* ---- colours: phrases with roles, then positional ---- */
   const low = s.toLowerCase();
+  /* shade prefixes ("bright yellow", "dark green") adjust the colour
+     they precede instead of being dropped or flagged */
+  const shadePref = {};
+  { const lowP = s.toLowerCase();
+    for(const name of Object.keys(COLOR_WORDS)){
+      const re = new RegExp("\\b(dark|light|pale|deep|bright)\\s+" + name.replace(/ /g, "\\s+") + "\\b");
+      const mm = lowP.match(re);
+      if(mm){ const base = COLOR_WORDS[name];
+        shadePref[base] = mm[1] === "dark" ? hslShift(base, 0, 0, -0.16) : mm[1] === "deep" ? hslShift(base, 0, 0.05, -0.1)
+          : mm[1] === "light" ? hslShift(base, 0, 0, 0.16) : mm[1] === "pale" ? hslShift(base, 0, -0.1, 0.22)
+          : hslShift(base, 0, 0.14, 0.05);
+        consume(mm.index, mm.index + mm[1].length); blank(mm.index, mm.index + mm[1].length);
+      }
+    }
+  }
   const onM = low.match(/([a-z ]+?)\s+on\s+(?:a\s+|an\s+)?([a-z ]+?)(?=[,.;]|$|\s+background\b|\s+with\b)/);
-  const colorAt = (txt) => { const f = findColors(" " + txt.trim() + " "); if(!f.length) return null; return f.slice().sort((a, b) => b.name.length - a.name.length || a.start - b.start)[0]; };
+  const colorAt = (txt) => { const f = findColors(" " + txt.trim() + " "); if(!f.length) return null; const c = f.slice().sort((a, b) => b.name.length - a.name.length || a.start - b.start)[0]; return shadePref[c.hex] ? { name:c.name, hex:shadePref[c.hex] } : c; };
   if(onM){
     const inkC = colorAt(onM[1]), bgC = colorAt(onM[2]);
     if(inkC && bgC && !hexes.length){
@@ -654,12 +706,26 @@ function parsePrompt(raw){
     if(used.some(([a, b]) => f.start >= a && f.start < b)) continue;   /* e.g. "green" inside an already-taken "dark green" */
     positional.push(f); const a = f.start; consume(a, a + f.name.length); blank(a, a + f.name.length);
   }
-  const seq = hexes.concat(positional.map(f => f.hex));
+  const seq = hexes.concat(positional.map(f => shadePref[f.hex] || f.hex));
   /* hexes were written in the prompt before/after words — treat prompt order: hexes first only if no named colour appeared earlier is over-complex; positional rule: first free colour → bg, second → accent */
   for(const hex of seq){
     if(!out.colors.bg){ out.colors.bg = hex; out.chips.push("background " + (COLOR_NAMES[hex] || hex)); }
     else if(!out.colors.accent){ out.colors.accent = hex; out.chips.push("accent " + (COLOR_NAMES[hex] || hex)); }
     else if(!out.colors.ink){ out.colors.ink = hex; }
+  }
+  /* an excluded colour never keeps a role it was assigned */
+  if(out.excludedColors.length){
+    const distC = (a, b) => { const A = hexToRgb(a), B = hexToRgb(b); return Math.sqrt((A.r-B.r)**2 + (A.g-B.g)**2 + (A.b-B.b)**2); };
+    for(const role of ["bg", "accent", "ink"]) if(out.colors[role] && out.excludedColors.some(x => distC(out.colors[role], x) < 30)) out.colors[role] = null;
+  }
+  /* ---- descriptive words mapped to real behaviour ---- */
+  { const lowF = s.toLowerCase();
+    const takeWord = (w, fn) => { const re = new RegExp("\\b" + w + "\\b"); const mm = lowF.match(re); if(mm){ if(fn) fn(); consume(mm.index, mm.index + w.length); blank(mm.index, mm.index + w.length); return true; } return false; };
+    takeWord("pastel", () => { out.pastel = true; out.chips.push("pastel softening"); });
+    takeWord("soft", () => { out.soft = true; out.chips.push("soft (gentler colours)"); });
+    takeWord("crisp", () => { out.crisp = true; out.chips.push("crisp (finer pattern scale)"); });
+    const hadClean = takeWord("clean"), hadSimple = takeWord("simple");
+    if((hadClean || hadSimple) && !out.style){ out.style = "minimal"; out.chips.push("style: Minimal (from clean/simple)"); }
   }
   /* ---- leftovers → honest unknown ---- */
   const leftover = s.replace(/[^a-zA-Z ]/g, " ").split(/\s+/).map(w => w.toLowerCase()).filter(Boolean);
@@ -670,6 +736,7 @@ function parsePrompt(raw){
     seen.add(w); out.unknown.push(w);
   }
   if(extraStyle && !out.unknown.includes(extraStyle[1].toLowerCase())) out.unknown.unshift(extraStyle[1].toLowerCase());
+  if(out.pastel){ const pi = out.unknown.indexOf("pastel"); if(pi >= 0) out.unknown.splice(pi, 1); }
   return out;
 }
 
@@ -720,7 +787,11 @@ function derivePalette(parsed){
   }
   let ink = c.ink;
   if(!ink){ ink = luminance(bg) > 0.55 ? "#1b2432" : "#ffffff"; derived.push("text colour picked for contrast on your background"); }
-  return { palette:{ bg, accent, ink }, note:"Your colours are used exactly. " + (derived.length ? derived.join("; ") + "." : "All three colours came from your prompt.") };
+  const palette = { bg, accent, ink };
+  if(parsed.pastel){ palette.bg = mixHex(palette.bg, "#ffffff", 0.35); palette.accent = mixHex(palette.accent, "#ffffff", 0.25); derived.push("pastel softening applied to background and accent"); }
+  else if(parsed.soft){ palette.bg = mixHex(palette.bg, "#ffffff", 0.22); palette.accent = mixHex(palette.accent, "#ffffff", 0.15); derived.push("soft softening applied to background and accent"); }
+  if(parsed.noDark && luminance(palette.bg) < 0.3){ palette.bg = mixHex(palette.bg, "#ffffff", 0.45); if(luminance(palette.bg) > 0.55) palette.ink = "#1b2432"; derived.push("background lightened — dark colours were excluded"); }
+  return { palette, note:"Your colours are used exactly. " + (derived.length ? derived.join("; ") + "." : "All three colours came from your prompt.") };
 }
 
 /* ================= Layer construction ================= */
@@ -733,7 +804,7 @@ function textLayer(id, role, name){
 function buildLayers(v){
   const c = state.content, st = STYLES[state.style];
   const layers = [];
-  const bg = baseLayer("bg", "bg", "Background"); bg.pattern = st.pattern; layers.push(bg);
+  const bg = baseLayer("bg", "bg", "Background"); bg.pattern = st.pattern; if(state.crisp) bg.scale = 0.8; layers.push(bg);
   const rng = mulberry32(v.seed);
   const { W, H } = dims(); const U = Math.sqrt(W * H);
   const addShape = (shape, cx, cy, w, h, fill, opacity, name) => {
@@ -1082,6 +1153,11 @@ function buildPack(parsed, raw){
     badge: c.badge || t.badge,
     handle: c.handle || t.handle
   };
+  if(parsed.noBadge) state.content.badge = "";
+  if(parsed.noHandle) state.content.handle = "";
+  if(parsed.noCta) state.content.cta = "";
+  if(parsed.noKicker) state.content.kicker = "";
+  state.crisp = !!parsed.crisp;
   if(parsed.date){
     if(c.sub) state.content.sub = state.content.sub + " \u00B7 " + parsed.date;
     else state.content.sub = t.sub + " \u00B7 " + parsed.date;
@@ -1094,6 +1170,7 @@ function buildPack(parsed, raw){
   for(let i = 0; i < parsed.count; i++){
     const v = { layout: order[i % order.length], seed: seedBase + i * 7919, layers: [], selectedId: "headline" };
     v.layers = buildLayers(v);
+    if(parsed.noPattern){ const bgL = v.layers.find(l => l.kind === "bg"); if(bgL && (parsed.noPattern === "*" || bgL.pattern === parsed.noPattern)) bgL.pattern = "none"; }
     state.variants.push(v);
   }
   state.active = 0;
